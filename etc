@@ -1,0 +1,994 @@
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local CoreGui = game:GetService("CoreGui")
+
+local Solace = {}
+Solace.__index = Solace
+
+local Themes = {
+	MinimalDark = {
+		Bg = Color3.fromRGB(18, 19, 22),
+		Surface = Color3.fromRGB(24, 25, 29),
+		Card = Color3.fromRGB(29, 31, 36),
+		CardHover = Color3.fromRGB(35, 37, 43),
+		Stroke = Color3.fromRGB(43, 46, 54),
+		Text = Color3.fromRGB(238, 240, 244),
+		Muted = Color3.fromRGB(145, 150, 162),
+		Accent = Color3.fromRGB(120, 150, 255),
+		AccentSoft = Color3.fromRGB(42, 52, 86),
+		Track = Color3.fromRGB(46, 49, 58),
+		Danger = Color3.fromRGB(220, 95, 95),
+	},
+	MinimalLight = {
+		Bg = Color3.fromRGB(246, 247, 249),
+		Surface = Color3.fromRGB(255, 255, 255),
+		Card = Color3.fromRGB(255, 255, 255),
+		CardHover = Color3.fromRGB(240, 242, 246),
+		Stroke = Color3.fromRGB(224, 227, 234),
+		Text = Color3.fromRGB(24, 26, 32),
+		Muted = Color3.fromRGB(115, 122, 136),
+		Accent = Color3.fromRGB(68, 108, 246),
+		AccentSoft = Color3.fromRGB(228, 236, 255),
+		Track = Color3.fromRGB(214, 219, 229),
+		Danger = Color3.fromRGB(210, 70, 70),
+	}
+}
+
+local function newInst(className, props, children)
+	local obj = Instance.new(className)
+	for k, v in pairs(props or {}) do
+		obj[k] = v
+	end
+	for _, child in ipairs(children or {}) do
+		child.Parent = obj
+	end
+	return obj
+end
+
+local function tween(obj, props, duration, style, dir)
+	local info = TweenInfo.new(
+		duration or 0.22,
+		style or Enum.EasingStyle.Quint,
+		dir or Enum.EasingDirection.Out
+	)
+	local t = TweenService:Create(obj, info, props)
+	t:Play()
+	return t
+end
+
+local function getRootParent()
+	if gethui then
+		local ok, res = pcall(gethui)
+		if ok and res then return res end
+	end
+	local okCore, _ = pcall(function() return CoreGui.Name end)
+	if okCore then return CoreGui end
+	local lp = Players.LocalPlayer
+	return lp and lp:FindFirstChildOfClass("PlayerGui") or CoreGui
+end
+
+local function makeDraggable(handle, target)
+	local dragging = false
+	local dragStart, startPos
+
+	handle.InputBegan:Connect(function(input, processed)
+		if processed then return end
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStart = input.Position
+			startPos = target.Position
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+				end
+			end)
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if not dragging then return end
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+			local delta = input.Position - dragStart
+			target.Position = UDim2.new(
+				startPos.X.Scale,
+				startPos.X.Offset + delta.X,
+				startPos.Y.Scale,
+				startPos.Y.Offset + delta.Y
+			)
+		end
+	end)
+end
+
+function Solace:CreateWindow(opts)
+	opts = opts or {}
+	local titleText = opts.Title or opts.Name or "Clean UI"
+	local subtitleText = opts.Subtitle or ""
+	local theme = Themes[opts.Theme] or Themes.MinimalDark
+	local toggleKey = opts.ToggleKey or Enum.KeyCode.RightControl
+
+	local parent = getRootParent()
+	local old = parent:FindFirstChild("SolaceCleanUI")
+	if old then old:Destroy() end
+
+	local screenGui = newInst("ScreenGui", {
+		Name = "SolaceCleanUI",
+		Parent = parent,
+		ResetOnSpawn = false,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		DisplayOrder = 100
+	})
+
+	-- กล่องแจ้งเตือนมุมล่างขวา (เรียบๆ)
+	local notifHolder = newInst("Frame", {
+		Name = "Notifications",
+		Parent = screenGui,
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, -20, 1, -20),
+		Size = UDim2.new(0, 290, 1, -40),
+	}, {
+		newInst("UIListLayout", {
+			Padding = UDim.new(0, 8),
+			VerticalAlignment = Enum.VerticalAlignment.Bottom,
+			HorizontalAlignment = Enum.HorizontalAlignment.Right,
+			SortOrder = Enum.SortOrder.LayoutOrder
+		})
+	})
+
+	local function notify(nOpts)
+		nOpts = nOpts or {}
+		local nTitle = nOpts.Title or "Notice"
+		local nContent = nOpts.Content or ""
+		local duration = nOpts.Duration or 3.5
+
+		local card = newInst("Frame", {
+			Parent = notifHolder,
+			BackgroundColor3 = theme.Surface,
+			BackgroundTransparency = 1,
+			Size = UDim2.new(1, 0, 0, 62),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			ClipsDescendants = true
+		}, {
+			newInst("UICorner", { CornerRadius = UDim.new(0, 8) }),
+			newInst("UIStroke", { Color = theme.Stroke, Thickness = 1, Transparency = 1 }),
+			newInst("UIPadding", {
+				PaddingTop = UDim.new(0, 10),
+				PaddingBottom = UDim.new(0, 10),
+				PaddingLeft = UDim.new(0, 12),
+				PaddingRight = UDim.new(0, 12)
+			}),
+			newInst("UIListLayout", { Padding = UDim.new(0, 3) })
+		})
+
+		local lblTitle = newInst("TextLabel", {
+			Parent = card,
+			BackgroundTransparency = 1,
+			Size = UDim2.new(1, 0, 0, 16),
+			Font = Enum.Font.GothamBold,
+			Text = nTitle,
+			TextColor3 = theme.Text,
+			TextTransparency = 1,
+			TextSize = 13,
+			TextXAlignment = Enum.TextXAlignment.Left
+		})
+
+		local lblDesc = newInst("TextLabel", {
+			Parent = card,
+			BackgroundTransparency = 1,
+			Size = UDim2.new(1, 0, 0, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			Font = Enum.Font.Gotham,
+			Text = nContent,
+			TextColor3 = theme.Muted,
+			TextTransparency = 1,
+			TextSize = 12,
+			TextWrapped = true,
+			TextXAlignment = Enum.TextXAlignment.Left
+		})
+
+		tween(card, { BackgroundTransparency = 0.05 }, 0.25)
+		tween(card:FindFirstChildOfClass("UIStroke"), { Transparency = 0 }, 0.25)
+		tween(lblTitle, { TextTransparency = 0 }, 0.25)
+		tween(lblDesc, { TextTransparency = 0 }, 0.25)
+
+		task.delay(duration, function()
+			if not card.Parent then return end
+			tween(card, { BackgroundTransparency = 1 }, 0.25)
+			tween(card:FindFirstChildOfClass("UIStroke"), { Transparency = 1 }, 0.25)
+			tween(lblTitle, { TextTransparency = 1 }, 0.25)
+			tween(lblDesc, { TextTransparency = 1 }, 0.25)
+			task.wait(0.26)
+			if card.Parent then card:Destroy() end
+		end)
+	end
+
+	-- หน้าต่างหลัก
+	local main = newInst("Frame", {
+		Name = "Main",
+		Parent = screenGui,
+		BackgroundColor3 = theme.Bg,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, 0, 0.5, 0),
+		Size = UDim2.new(0, 540, 0, 360),
+		ClipsDescendants = true
+	}, {
+		newInst("UICorner", { CornerRadius = UDim.new(0, 10) }),
+		newInst("UIStroke", { Color = theme.Stroke, Thickness = 1 })
+	})
+
+	-- Topbar เรียบๆ
+	local topbar = newInst("Frame", {
+		Name = "Topbar",
+		Parent = main,
+		BackgroundColor3 = theme.Surface,
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, 0, 0, 44)
+	}, {
+		newInst("Frame", {
+			BackgroundColor3 = theme.Stroke,
+			BorderSizePixel = 0,
+			Position = UDim2.new(0, 0, 1, -1),
+			Size = UDim2.new(1, 0, 0, 1)
+		})
+	})
+
+	newInst("TextLabel", {
+		Parent = topbar,
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 16, 0, subtitleText ~= "" and 7 or 0),
+		Size = UDim2.new(1, -110, 0, subtitleText ~= "" and 16 or 44),
+		Font = Enum.Font.GothamBold,
+		Text = titleText,
+		TextColor3 = theme.Text,
+		TextSize = 14,
+		TextXAlignment = Enum.TextXAlignment.Left
+	})
+
+	if subtitleText ~= "" then
+		newInst("TextLabel", {
+			Parent = topbar,
+			BackgroundTransparency = 1,
+			Position = UDim2.new(0, 16, 0, 23),
+			Size = UDim2.new(1, -110, 0, 14),
+			Font = Enum.Font.Gotham,
+			Text = subtitleText,
+			TextColor3 = theme.Muted,
+			TextSize = 11,
+			TextXAlignment = Enum.TextXAlignment.Left
+		})
+	end
+
+	local body = newInst("Frame", {
+		Name = "Body",
+		Parent = main,
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 0, 0, 44),
+		Size = UDim2.new(1, 0, 1, -44)
+	})
+
+	-- ปุ่มย่อ / ปิด
+	local minimised = false
+	local btnMin = newInst("TextButton", {
+		Parent = topbar,
+		BackgroundTransparency = 1,
+		Position = UDim2.new(1, -66, 0.5, -12),
+		Size = UDim2.new(0, 24, 0, 24),
+		Font = Enum.Font.GothamBold,
+		Text = "—",
+		TextColor3 = theme.Muted,
+		TextSize = 12
+	})
+
+	local btnClose = newInst("TextButton", {
+		Parent = topbar,
+		BackgroundTransparency = 1,
+		Position = UDim2.new(1, -36, 0.5, -12),
+		Size = UDim2.new(0, 24, 0, 24),
+		Font = Enum.Font.GothamBold,
+		Text = "×",
+		TextColor3 = theme.Muted,
+		TextSize = 16
+	})
+
+	btnMin.MouseEnter:Connect(function() tween(btnMin, { TextColor3 = theme.Text }, 0.15) end)
+	btnMin.MouseLeave:Connect(function() tween(btnMin, { TextColor3 = theme.Muted }, 0.15) end)
+	btnClose.MouseEnter:Connect(function() tween(btnClose, { TextColor3 = theme.Danger }, 0.15) end)
+	btnClose.MouseLeave:Connect(function() tween(btnClose, { TextColor3 = theme.Muted }, 0.15) end)
+
+	btnMin.MouseButton1Click:Connect(function()
+		minimised = not minimised
+		body.Visible = not minimised
+		tween(main, { Size = minimised and UDim2.new(0, 540, 0, 44) or UDim2.new(0, 540, 0, 360) }, 0.25)
+	end)
+
+	btnClose.MouseButton1Click:Connect(function()
+		screenGui:Destroy()
+	end)
+
+	makeDraggable(topbar, main)
+
+	-- ปุ่มลัดซ่อน/แสดง UI
+	local hidden = false
+	UserInputService.InputBegan:Connect(function(input, processed)
+		if processed then return end
+		if input.KeyCode == toggleKey then
+			hidden = not hidden
+			main.Visible = not hidden
+		end
+	end)
+
+	-- Sidebar ซ้าย (เรียบ มีเส้นแบ่งขวา)
+	local sidebar = newInst("ScrollingFrame", {
+		Name = "Sidebar",
+		Parent = body,
+		BackgroundColor3 = theme.Surface,
+		BorderSizePixel = 0,
+		Size = UDim2.new(0, 148, 1, 0),
+		ScrollBarThickness = 2,
+		ScrollBarImageColor3 = theme.Stroke,
+		CanvasSize = UDim2.new(0, 0, 0, 0),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y
+	}, {
+		newInst("Frame", {
+			BackgroundColor3 = theme.Stroke,
+			BorderSizePixel = 0,
+			Position = UDim2.new(1, -1, 0, 0),
+			Size = UDim2.new(0, 1, 1, 0)
+		}),
+		newInst("UIListLayout", {
+			Padding = UDim.new(0, 4),
+			HorizontalAlignment = Enum.HorizontalAlignment.Center
+		}),
+		newInst("UIPadding", {
+			PaddingTop = UDim.new(0, 10),
+			PaddingBottom = UDim.new(0, 10),
+			PaddingLeft = UDim.new(0, 8),
+			PaddingRight = UDim.new(0, 8)
+		})
+	})
+
+	-- พื้นที่เนื้อหาขวา
+	local pageArea = newInst("Frame", {
+		Name = "Pages",
+		Parent = body,
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 148, 0, 0),
+		Size = UDim2.new(1, -148, 1, 0)
+	})
+
+	local windowApi = {
+		Notify = notify
+	}
+	local tabs = {}
+
+	local function selectTab(tabEntry)
+		for _, t in ipairs(tabs) do
+			t.Page.Visible = false
+			tween(t.Button, { BackgroundColor3 = theme.Surface, TextColor3 = theme.Muted }, 0.18)
+		end
+		tabEntry.Page.Visible = true
+		tween(tabEntry.Button, { BackgroundColor3 = theme.AccentSoft, TextColor3 = theme.Text }, 0.18)
+	end
+
+	function windowApi:CreateTab(tabName)
+		local tabBtn = newInst("TextButton", {
+			Parent = sidebar,
+			BackgroundColor3 = theme.Surface,
+			Size = UDim2.new(1, 0, 0, 32),
+			Font = Enum.Font.GothamMedium,
+			Text = tabName or "Tab",
+			TextColor3 = theme.Muted,
+			TextSize = 12,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			AutoButtonColor = false
+		}, {
+			newInst("UICorner", { CornerRadius = UDim.new(0, 6) }),
+			newInst("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) })
+		})
+
+		local page = newInst("ScrollingFrame", {
+			Name = tabName or "Page",
+			Parent = pageArea,
+			BackgroundTransparency = 1,
+			Size = UDim2.new(1, 0, 1, 0),
+			Visible = false,
+			ScrollBarThickness = 3,
+			ScrollBarImageColor3 = theme.Stroke,
+			CanvasSize = UDim2.new(0, 0, 0, 0),
+			AutomaticCanvasSize = Enum.AutomaticSize.Y
+		}, {
+			newInst("UIListLayout", { Padding = UDim.new(0, 8) }),
+			newInst("UIPadding", {
+				PaddingTop = UDim.new(0, 12),
+				PaddingBottom = UDim.new(0, 12),
+				PaddingLeft = UDim.new(0, 14),
+				PaddingRight = UDim.new(0, 14)
+			})
+		})
+
+		local entry = { Button = tabBtn, Page = page }
+		table.insert(tabs, entry)
+
+		tabBtn.MouseButton1Click:Connect(function()
+			selectTab(entry)
+		end)
+
+		if #tabs == 1 then
+			selectTab(entry)
+		end
+
+		local tabApi = {}
+
+		-- Section
+		function tabApi:CreateSection(text)
+			local lbl = newInst("TextLabel", {
+				Parent = page,
+				BackgroundTransparency = 1,
+				Size = UDim2.new(1, 0, 0, 20),
+				Font = Enum.Font.GothamBold,
+				Text = string.upper(text or "Section"),
+				TextColor3 = theme.Muted,
+				TextSize = 10,
+				TextXAlignment = Enum.TextXAlignment.Left
+			}, {
+				newInst("UIPadding", { PaddingTop = UDim.new(0, 4) })
+			})
+			return {
+				Set = function(_, newText)
+					lbl.Text = string.upper(newText)
+				end
+			}
+		end
+
+		-- Label
+		function tabApi:CreateLabel(text)
+			local card = newInst("Frame", {
+				Parent = page,
+				BackgroundColor3 = theme.Surface,
+				Size = UDim2.new(1, 0, 0, 34),
+				AutomaticSize = Enum.AutomaticSize.Y
+			}, {
+				newInst("UICorner", { CornerRadius = UDim.new(0, 7) }),
+				newInst("UIStroke", { Color = theme.Stroke, Thickness = 1 }),
+				newInst("UIPadding", {
+					PaddingTop = UDim.new(0, 8),
+					PaddingBottom = UDim.new(0, 8),
+					PaddingLeft = UDim.new(0, 12),
+					PaddingRight = UDim.new(0, 12)
+				})
+			})
+			local lbl = newInst("TextLabel", {
+				Parent = card,
+				BackgroundTransparency = 1,
+				Size = UDim2.new(1, 0, 0, 0),
+				AutomaticSize = Enum.AutomaticSize.Y,
+				Font = Enum.Font.Gotham,
+				Text = text or "",
+				TextColor3 = theme.Muted,
+				TextSize = 12,
+				TextWrapped = true,
+				TextXAlignment = Enum.TextXAlignment.Left
+			})
+			return {
+				Set = function(_, newText)
+					lbl.Text = newText
+				end
+			}
+		end
+
+		-- Button
+		function tabApi:CreateButton(cfg)
+			cfg = cfg or {}
+			local cb = cfg.Callback or function() end
+
+			local btn = newInst("TextButton", {
+				Parent = page,
+				BackgroundColor3 = theme.Card,
+				Size = UDim2.new(1, 0, 0, 38),
+				Text = "",
+				AutoButtonColor = false
+			}, {
+				newInst("UICorner", { CornerRadius = UDim.new(0, 7) }),
+				newInst("UIStroke", { Color = theme.Stroke, Thickness = 1 })
+			})
+
+			local title = newInst("TextLabel", {
+				Parent = btn,
+				BackgroundTransparency = 1,
+				Position = UDim2.new(0, 12, 0, 0),
+				Size = UDim2.new(1, -40, 1, 0),
+				Font = Enum.Font.GothamMedium,
+				Text = cfg.Name or "Button",
+				TextColor3 = theme.Text,
+				TextSize = 12,
+				TextXAlignment = Enum.TextXAlignment.Left
+			})
+
+			newInst("TextLabel", {
+				Parent = btn,
+				BackgroundTransparency = 1,
+				Position = UDim2.new(1, -26, 0, 0),
+				Size = UDim2.new(0, 16, 1, 0),
+				Font = Enum.Font.Gotham,
+				Text = "›",
+				TextColor3 = theme.Muted,
+				TextSize = 16
+			})
+
+			btn.MouseEnter:Connect(function()
+				tween(btn, { BackgroundColor3 = theme.CardHover }, 0.15)
+			end)
+			btn.MouseLeave:Connect(function()
+				tween(btn, { BackgroundColor3 = theme.Card }, 0.15)
+			end)
+			btn.MouseButton1Click:Connect(function()
+				tween(btn, { BackgroundColor3 = theme.AccentSoft }, 0.1)
+				task.delay(0.12, function()
+					if btn.Parent then
+						tween(btn, { BackgroundColor3 = theme.CardHover }, 0.15)
+					end
+				end)
+				local ok, err = pcall(cb)
+				if not ok then warn("[SolaceClean] Button error:", err) end
+			end)
+
+			return {
+				Set = function(_, newName)
+					title.Text = newName
+				end
+			}
+		end
+
+		-- Toggle
+		function tabApi:CreateToggle(cfg)
+			cfg = cfg or {}
+			local state = cfg.CurrentValue == true
+			local cb = cfg.Callback or function() end
+
+			local row = newInst("TextButton", {
+				Parent = page,
+				BackgroundColor3 = theme.Card,
+				Size = UDim2.new(1, 0, 0, 38),
+				Text = "",
+				AutoButtonColor = false
+			}, {
+				newInst("UICorner", { CornerRadius = UDim.new(0, 7) }),
+				newInst("UIStroke", { Color = theme.Stroke, Thickness = 1 })
+			})
+
+			newInst("TextLabel", {
+				Parent = row,
+				BackgroundTransparency = 1,
+				Position = UDim2.new(0, 12, 0, 0),
+				Size = UDim2.new(1, -64, 1, 0),
+				Font = Enum.Font.GothamMedium,
+				Text = cfg.Name or "Toggle",
+				TextColor3 = theme.Text,
+				TextSize = 12,
+				TextXAlignment = Enum.TextXAlignment.Left
+			})
+
+			local pill = newInst("Frame", {
+				Parent = row,
+				BackgroundColor3 = state and theme.Accent or theme.Track,
+				Position = UDim2.new(1, -50, 0.5, -9),
+				Size = UDim2.new(0, 38, 0, 18)
+			}, {
+				newInst("UICorner", { CornerRadius = UDim.new(1, 0) })
+			})
+
+			local knob = newInst("Frame", {
+				Parent = pill,
+				BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+				Position = state and UDim2.new(1, -16, 0.5, -7) or UDim2.new(0, 2, 0.5, -7),
+				Size = UDim2.new(0, 14, 0, 14)
+			}, {
+				newInst("UICorner", { CornerRadius = UDim.new(1, 0) })
+			})
+
+			local function applyState(val, runCallback)
+				state = val and true or false
+				tween(pill, { BackgroundColor3 = state and theme.Accent or theme.Track }, 0.18)
+				tween(knob, { Position = state and UDim2.new(1, -16, 0.5, -7) or UDim2.new(0, 2, 0.5, -7) }, 0.18)
+				if runCallback then
+					local ok, err = pcall(cb, state)
+					if not ok then warn("[SolaceClean] Toggle error:", err) end
+				end
+			end
+
+			row.MouseEnter:Connect(function()
+				tween(row, { BackgroundColor3 = theme.CardHover }, 0.15)
+			end)
+			row.MouseLeave:Connect(function()
+				tween(row, { BackgroundColor3 = theme.Card }, 0.15)
+			end)
+			row.MouseButton1Click:Connect(function()
+				applyState(not state, true)
+			end)
+
+			return {
+				Set = function(_, val)
+					applyState(val, true)
+				end
+			}
+		end
+
+		-- Slider
+		function tabApi:CreateSlider(cfg)
+			cfg = cfg or {}
+			local range = cfg.Range or { 0, 100 }
+			local minVal, maxVal = range[1], range[2]
+			local step = cfg.Increment or 1
+			local suffix = cfg.Suffix and (" " .. cfg.Suffix) or ""
+			local val = math.clamp(cfg.CurrentValue or minVal, minVal, maxVal)
+			local cb = cfg.Callback or function() end
+
+			local card = newInst("Frame", {
+				Parent = page,
+				BackgroundColor3 = theme.Card,
+				Size = UDim2.new(1, 0, 0, 48)
+			}, {
+				newInst("UICorner", { CornerRadius = UDim.new(0, 7) }),
+				newInst("UIStroke", { Color = theme.Stroke, Thickness = 1 })
+			})
+
+			newInst("TextLabel", {
+				Parent = card,
+				BackgroundTransparency = 1,
+				Position = UDim2.new(0, 12, 0, 7),
+				Size = UDim2.new(0.65, 0, 0, 16),
+				Font = Enum.Font.GothamMedium,
+				Text = cfg.Name or "Slider",
+				TextColor3 = theme.Text,
+				TextSize = 12,
+				TextXAlignment = Enum.TextXAlignment.Left
+			})
+
+			local valLabel = newInst("TextLabel", {
+				Parent = card,
+				BackgroundTransparency = 1,
+				Position = UDim2.new(0.65, 0, 0, 7),
+				Size = UDim2.new(0.35, -12, 0, 16),
+				Font = Enum.Font.GothamMedium,
+				Text = tostring(val) .. suffix,
+				TextColor3 = theme.Muted,
+				TextSize = 12,
+				TextXAlignment = Enum.TextXAlignment.Right
+			})
+
+			local track = newInst("TextButton", {
+				Parent = card,
+				BackgroundColor3 = theme.Track,
+				Position = UDim2.new(0, 12, 0, 31),
+				Size = UDim2.new(1, -24, 0, 5),
+				Text = "",
+				AutoButtonColor = false
+			}, {
+				newInst("UICorner", { CornerRadius = UDim.new(1, 0) })
+			})
+
+			local fill = newInst("Frame", {
+				Parent = track,
+				BackgroundColor3 = theme.Accent,
+				Size = UDim2.new(math.clamp((val - minVal) / math.max(maxVal - minVal, 1e-6), 0, 1), 0, 1, 0)
+			}, {
+				newInst("UICorner", { CornerRadius = UDim.new(1, 0) })
+			})
+
+			local function setValue(raw, runCallback)
+				local snapped = math.floor((raw / step) + 0.5) * step
+				snapped = tonumber(string.format("%.6f", snapped))
+				val = math.clamp(snapped, minVal, maxVal)
+				local ratio = math.clamp((val - minVal) / math.max(maxVal - minVal, 1e-6), 0, 1)
+				fill.Size = UDim2.new(ratio, 0, 1, 0)
+				valLabel.Text = tostring(val) .. suffix
+				if runCallback then
+					local ok, err = pcall(cb, val)
+					if not ok then warn("[SolaceClean] Slider error:", err) end
+				end
+			end
+
+			local dragging = false
+			local function updateFromX(xPos)
+				local ratio = math.clamp((xPos - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
+				setValue(minVal + (maxVal - minVal) * ratio, true)
+			end
+
+			track.InputBegan:Connect(function(input)
+				if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+					dragging = true
+					updateFromX(input.Position.X)
+				end
+			end)
+
+			UserInputService.InputEnded:Connect(function(input)
+				if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+					dragging = false
+				end
+			end)
+
+			RunService.RenderStepped:Connect(function()
+				if dragging and screenGui.Parent then
+					updateFromX(UserInputService:GetMouseLocation().X)
+				end
+			end)
+
+			return {
+				Set = function(_, newVal)
+					setValue(newVal, true)
+				end
+			}
+		end
+
+		-- Input
+		function tabApi:CreateInput(cfg)
+			cfg = cfg or {}
+			local cb = cfg.Callback or function() end
+
+			local card = newInst("Frame", {
+				Parent = page,
+				BackgroundColor3 = theme.Card,
+				Size = UDim2.new(1, 0, 0, 38)
+			}, {
+				newInst("UICorner", { CornerRadius = UDim.new(0, 7) }),
+				newInst("UIStroke", { Color = theme.Stroke, Thickness = 1 })
+			})
+
+			newInst("TextLabel", {
+				Parent = card,
+				BackgroundTransparency = 1,
+				Position = UDim2.new(0, 12, 0, 0),
+				Size = UDim2.new(0.45, 0, 1, 0),
+				Font = Enum.Font.GothamMedium,
+				Text = cfg.Name or "Input",
+				TextColor3 = theme.Text,
+				TextSize = 12,
+				TextXAlignment = Enum.TextXAlignment.Left
+			})
+
+			local boxBg = newInst("Frame", {
+				Parent = card,
+				BackgroundColor3 = theme.Surface,
+				AnchorPoint = Vector2.new(1, 0.5),
+				Position = UDim2.new(1, -10, 0.5, 0),
+				Size = UDim2.new(0.48, 0, 0, 24)
+			}, {
+				newInst("UICorner", { CornerRadius = UDim.new(0, 5) }),
+				newInst("UIStroke", { Color = theme.Stroke, Thickness = 1 })
+			})
+
+			local box = newInst("TextBox", {
+				Parent = boxBg,
+				BackgroundTransparency = 1,
+				Size = UDim2.new(1, -12, 1, 0),
+				Position = UDim2.new(0, 6, 0, 0),
+				Font = Enum.Font.Gotham,
+				Text = cfg.CurrentValue or "",
+				PlaceholderText = cfg.PlaceholderText or "Type here...",
+				PlaceholderColor3 = theme.Muted,
+				TextColor3 = theme.Text,
+				TextSize = 11,
+				ClearTextOnFocus = false,
+				TextXAlignment = Enum.TextXAlignment.Right
+			})
+
+			box.FocusLost:Connect(function()
+				local txt = box.Text
+				if cfg.RemoveTextAfterFocusLost then
+					box.Text = ""
+				end
+				local ok, err = pcall(cb, txt)
+				if not ok then warn("[SolaceClean] Input error:", err) end
+			end)
+
+			return {
+				Set = function(_, txt)
+					box.Text = txt or ""
+				end
+			}
+		end
+
+		-- Dropdown
+		function tabApi:CreateDropdown(cfg)
+			cfg = cfg or {}
+			local options = cfg.Options or {}
+			local selected = cfg.CurrentOption or options[1] or "None"
+			local cb = cfg.Callback or function() end
+			local open = false
+
+			local container = newInst("Frame", {
+				Parent = page,
+				BackgroundColor3 = theme.Card,
+				Size = UDim2.new(1, 0, 0, 38),
+				ClipsDescendants = true
+			}, {
+				newInst("UICorner", { CornerRadius = UDim.new(0, 7) }),
+				newInst("UIStroke", { Color = theme.Stroke, Thickness = 1 })
+			})
+
+			local header = newInst("TextButton", {
+				Parent = container,
+				BackgroundTransparency = 1,
+				Size = UDim2.new(1, 0, 0, 38),
+				Text = ""
+			})
+
+			newInst("TextLabel", {
+				Parent = header,
+				BackgroundTransparency = 1,
+				Position = UDim2.new(0, 12, 0, 0),
+				Size = UDim2.new(0.5, 0, 1, 0),
+				Font = Enum.Font.GothamMedium,
+				Text = cfg.Name or "Dropdown",
+				TextColor3 = theme.Text,
+				TextSize = 12,
+				TextXAlignment = Enum.TextXAlignment.Left
+			})
+
+			local selLabel = newInst("TextLabel", {
+				Parent = header,
+				BackgroundTransparency = 1,
+				Position = UDim2.new(0.5, 0, 0, 0),
+				Size = UDim2.new(0.5, -30, 1, 0),
+				Font = Enum.Font.Gotham,
+				Text = tostring(selected),
+				TextColor3 = theme.Muted,
+				TextSize = 12,
+				TextXAlignment = Enum.TextXAlignment.Right
+			})
+
+			local arrow = newInst("TextLabel", {
+				Parent = header,
+				BackgroundTransparency = 1,
+				Position = UDim2.new(1, -24, 0, 0),
+				Size = UDim2.new(0, 16, 1, 0),
+				Font = Enum.Font.GothamBold,
+				Text = "⌄",
+				TextColor3 = theme.Muted,
+				TextSize = 13
+			})
+
+			local list = newInst("Frame", {
+				Parent = container,
+				BackgroundTransparency = 1,
+				Position = UDim2.new(0, 8, 0, 40),
+				Size = UDim2.new(1, -16, 0, 0)
+			}, {
+				newInst("UIListLayout", { Padding = UDim.new(0, 4) })
+			})
+
+			local function rebuildOptions(newOpts)
+				options = newOpts or {}
+				for _, child in ipairs(list:GetChildren()) do
+					if child:IsA("TextButton") then child:Destroy() end
+				end
+				for _, opt in ipairs(options) do
+					local optBtn = newInst("TextButton", {
+						Parent = list,
+						BackgroundColor3 = (opt == selected) and theme.AccentSoft or theme.Surface,
+						Size = UDim2.new(1, 0, 0, 28),
+						Font = Enum.Font.GothamMedium,
+						Text = tostring(opt),
+						TextColor3 = (opt == selected) and theme.Text or theme.Muted,
+						TextSize = 12,
+						AutoButtonColor = false
+					}, {
+						newInst("UICorner", { CornerRadius = UDim.new(0, 5) })
+					})
+
+					optBtn.MouseButton1Click:Connect(function()
+						selected = opt
+						selLabel.Text = tostring(opt)
+						open = false
+						tween(container, { Size = UDim2.new(1, 0, 0, 38) }, 0.2)
+						rebuildOptions(options)
+						local ok, err = pcall(cb, opt)
+						if not ok then warn("[SolaceClean] Dropdown error:", err) end
+					end)
+				end
+			end
+
+			rebuildOptions(options)
+
+			header.MouseButton1Click:Connect(function()
+				open = not open
+				local listHeight = (#options * 32) + 8
+				tween(container, { Size = UDim2.new(1, 0, 0, open and (38 + listHeight) or 38) }, 0.22)
+			end)
+
+			return {
+				Set = function(_, newOpt)
+					selected = newOpt
+					selLabel.Text = tostring(newOpt)
+					rebuildOptions(options)
+				end,
+				Refresh = function(_, newOpts)
+					rebuildOptions(newOpts)
+				end
+			}
+		end
+
+		-- Keybind
+		function tabApi:CreateKeybind(cfg)
+			cfg = cfg or {}
+			local currentKey = cfg.CurrentKeybind or Enum.KeyCode.F
+			local cb = cfg.Callback or function() end
+			local listening = false
+
+			local card = newInst("Frame", {
+				Parent = page,
+				BackgroundColor3 = theme.Card,
+				Size = UDim2.new(1, 0, 0, 38)
+			}, {
+				newInst("UICorner", { CornerRadius = UDim.new(0, 7) }),
+				newInst("UIStroke", { Color = theme.Stroke, Thickness = 1 })
+			})
+
+			newInst("TextLabel", {
+				Parent = card,
+				BackgroundTransparency = 1,
+				Position = UDim2.new(0, 12, 0, 0),
+				Size = UDim2.new(0.65, 0, 1, 0),
+				Font = Enum.Font.GothamMedium,
+				Text = cfg.Name or "Keybind",
+				TextColor3 = theme.Text,
+				TextSize = 12,
+				TextXAlignment = Enum.TextXAlignment.Left
+			})
+
+			local keyBtn = newInst("TextButton", {
+				Parent = card,
+				BackgroundColor3 = theme.Surface,
+				AnchorPoint = Vector2.new(1, 0.5),
+				Position = UDim2.new(1, -10, 0.5, 0),
+				Size = UDim2.new(0, 78, 0, 24),
+				Font = Enum.Font.GothamMedium,
+				Text = typeof(currentKey) == "EnumItem" and currentKey.Name or tostring(currentKey),
+				TextColor3 = theme.Muted,
+				TextSize = 11,
+				AutoButtonColor = false
+			}, {
+				newInst("UICorner", { CornerRadius = UDim.new(0, 5) }),
+				newInst("UIStroke", { Color = theme.Stroke, Thickness = 1 })
+			})
+
+			keyBtn.MouseButton1Click:Connect(function()
+				listening = true
+				keyBtn.Text = "..."
+				keyBtn.TextColor3 = theme.Accent
+			end)
+
+			UserInputService.InputBegan:Connect(function(input, processed)
+				if not screenGui.Parent then return end
+				if listening then
+					if input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode ~= Enum.KeyCode.Unknown then
+						currentKey = input.KeyCode
+						keyBtn.Text = currentKey.Name
+						keyBtn.TextColor3 = theme.Muted
+						listening = false
+					end
+					return
+				end
+				if not processed and input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode == currentKey then
+					local ok, err = pcall(cb, currentKey)
+					if not ok then warn("[SolaceClean] Keybind error:", err) end
+				end
+			end)
+
+			return {
+				Set = function(_, newKey)
+					currentKey = newKey
+					keyBtn.Text = typeof(newKey) == "EnumItem" and newKey.Name or tostring(newKey)
+				end
+			}
+		end
+
+		return tabApi
+	end
+
+	return windowApi
+end
+
+return Solace
